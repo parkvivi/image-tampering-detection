@@ -9,6 +9,24 @@
 \usepackage{indentfirst}
 \usepackage{listings}
 \usepackage{amsmath}
+\usepackage{hyperref}
+
+\hypersetup{
+		colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    filecolor=black,
+    urlcolor=black
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  numbers=left,
+  numberstyle=\tiny,
+  frame=tb,
+  mathescape=true,
+  columns=fullflexible
+}
 
 \renewcommand{\lstlistingname}{Algoritmo}
 
@@ -47,19 +65,13 @@
 % descrição do ELA e dos algoritmos/tecnologias utilizadas; trabalhos relacionados
 
 \subsection{\textit{Error Level Analysis} (ELA)}
-\textit{Error Level Analysis} (ELA) é uma técnica forense utilizada para detectar adulterações em imagens digitais, como \textit{splicing} e \textit{copy-move}. Ela funciona por meio da análise de discrepâncias nos níveis de compressão da imagem, que podem destacar áreas manipuladas. 
+\textit{Error Level Analysis} (ELA) é uma técnica de análise forense utilizada para detectar adulterações em imagens digitais, como \textit{splicing} e \textit{copy-move}. Ela funciona por meio da análise de discrepâncias nos níveis de compressão da imagem, que podem destacar áreas manipuladas. 
 
-O método consiste em submeter a imagem investigada a uma nova compressão com perdas, frequentemente utilizando a técnica JPEG, e calcular a diferença absoluta, pixel a pixel, em relação à imagem original \cite{ahmad2024}. O mapa residual resultante é então reescalonado para realçar regiões com maior divergência de erro, evidenciando potenciais áreas manipuladas.
+O método consiste em submeter a imagem investigada a uma nova compressão com perdas, frequentemente utilizando a técnica JPEG, e calcular a diferença absoluta, pixel a pixel, em relação à imagem original \cite{ahmad2024}. O mapa residual resultante é então reescalonado para realçar regiões com maior divergência de erro, evidenciando potenciais áreas manipuladas. O \autoref{lst:ela} mostra sua implementação em pseudocódigo.
 
 \begin{lstlisting}[
     caption={Geração do Mapa de \textit{Error Level Analysis} (ELA)},
-    label={lst:ela},
-    basicstyle=\ttfamily\small,
-    numbers=left,
-    numberstyle=\tiny,
-    frame=tb,
-    mathescape=true,
-    columns=fullflexible
+    label={lst:ela}
 ]
 E: imagem $I$ (RGB), qualidade $Q \in [1, 100]$, indicador normalizar
 S: mapa de erro normalizado $M$
