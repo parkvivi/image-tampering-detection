@@ -1,0 +1,15 @@
+data/
+*.bbl
+*.toc
+*.lot
+*.log
+*.ind
+*.idx
+*.fls
+*.brf
+*.aux
+*.blg
+*.lof
+*.ilg
+*.synctex.gz
+*.fdb_latexmk
