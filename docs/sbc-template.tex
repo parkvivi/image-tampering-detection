@@ -6,12 +6,17 @@
 \usepackage[utf8]{inputenc}
 \usepackage{enumitem}
 \usepackage{placeins}
+\usepackage{indentfirst}
+\usepackage{listings}
+\usepackage{amsmath}
+
+\renewcommand{\lstlistingname}{Algoritmo}
 
 \hyphenation{english terms to not hyphenize various non repeatable words here something like long word Portuguese}
      
 \sloppy
 
-\title{Comparação do ELA como Método de Detecção de Manipulação de Imagens}
+\title{Detecção de Adulteração em Imagens com Error Level Analysis: Uma Análise Comparativa entre Limiarização Manual, Aprendizado de Máquina Clássico e Redes Neurais Convolucionais}
 
 \author{
 	Vinícius Augusto Landim Andrade\inst{1}, Viviane Flor Park\inst{1}
@@ -40,6 +45,41 @@
 
 \section{Fundamentação Teórica e Trabalhos Relacionados}
 % descrição do ELA e dos algoritmos/tecnologias utilizadas; trabalhos relacionados
+
+\subsection{\textit{Error Level Analysis} (ELA)}
+\textit{Error Level Analysis} (ELA) é uma técnica forense utilizada para detectar adulterações em imagens digitais, como \textit{splicing} e \textit{copy-move}. Ela funciona por meio da análise de discrepâncias nos níveis de compressão da imagem, que podem destacar áreas manipuladas. 
+
+O método consiste em submeter a imagem investigada a uma nova compressão com perdas, frequentemente utilizando a técnica JPEG, e calcular a diferença absoluta, pixel a pixel, em relação à imagem original \cite{ahmad2024}. O mapa residual resultante é então reescalonado para realçar regiões com maior divergência de erro, evidenciando potenciais áreas manipuladas.
+
+\begin{lstlisting}[
+    caption={Geração do Mapa de \textit{Error Level Analysis} (ELA)},
+    label={lst:ela},
+    basicstyle=\ttfamily\small,
+    numbers=left,
+    numberstyle=\tiny,
+    frame=tb,
+    mathescape=true,
+    columns=fullflexible
+]
+E: imagem $I$ (RGB), qualidade $Q \in [1, 100]$, indicador normalizar
+S: mapa de erro normalizado $M$
+
+$I_{comp} \gets \text{comprimir}(I, Q)$ // comprime I com qualidade $Q$
+$D \gets |I - I_{comp}|$  // diferenca absoluta pixel a pixel
+
+se normalizar entao
+    $d_{\max} \gets \max(D)$  // maior valor de diferenca na imagem
+    $\gamma \gets 255 / d_{\max}$
+    $E \gets \text{reescalar}(D \times \gamma, 0, 255)$ // reescala para o intervalo $[0, 255]$
+senao
+    $E \gets D$
+fim se
+
+retornar $E$
+\end{lstlisting}
+
+
+% parágrafo sobre o porquê do ELA realçar áreas maniupladas
 
 \section{Metodologia e Implementação}
 % descrever o dataset e particularidades relacionadas
