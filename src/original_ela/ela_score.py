@@ -7,7 +7,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from sklearn.metrics import (
-    roc_curve,
     roc_auc_score,
     accuracy_score,
     precision_score,
@@ -41,8 +40,10 @@ def ela_score(path: Path, label):
 
 def extract_scores(df: pd.DataFrame, desc: str = "Extraindo Scores") -> pd.DataFrame:
     rows = []
-    for ela_path, label in tqdm(zip(df["ela_path"], df["label"]), total=len(df), desc=desc):
-        rows.append(ela_score(ELA_DIR / ela_path, label))
+    for r in tqdm(df.itertuples(index=False), total=len(df), desc=desc):
+        row = ela_score(ELA_DIR / r.ela_path, r.label)
+        row.update({"filename": r.filename, "manip_type": r.manip_type, "host_id": r.host_id})
+        rows.append(row)
 
     return pd.DataFrame(rows)
 
@@ -137,9 +138,15 @@ if __name__ == "__main__":
 
     train_scores_df = extract_scores(train_df, desc="Extraindo Scores [TREINAMENTO]")
     train_scores_df.to_csv(SCORES / "train_scores.csv", index=False)
+
     thr = find_thresholds(train_scores_df)
 
+    train_results_df = evaluate(train_scores_df, thr)
+    train_results_df.to_csv(RESULTS / "train_results.csv", index=False)
+
     val_scores_df = extract_scores(val_df, desc="Extraindo Scores [VALIDAÇÃO]")
+    val_scores_df.to_csv(SCORES / "val_scores.csv", index=False)
+
     val_results_df = evaluate(val_scores_df, thr)
     val_results_df.to_csv(RESULTS / "val_results.csv", index=False)
 
