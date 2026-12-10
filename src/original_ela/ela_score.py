@@ -19,7 +19,6 @@ from sklearn.metrics import (
 ELA_DIR = Path("../../data/casia_ela")
 SPLITS_CSV = Path("../../data/casia/dataset_splits.csv")
 RESULTS = Path("../../results/original_ela")
-SCORES = Path("../../results/scores")
 SCORE_COLS = ("s_mean", "s_med", "s_std")
 
 def ela_score(path: Path, label):
@@ -137,7 +136,7 @@ if __name__ == "__main__":
     test_df = splits_df[splits_df["split"] == "test"]
 
     train_scores_df = extract_scores(train_df, desc="Extraindo Scores [TREINAMENTO]")
-    train_scores_df.to_csv(SCORES / "train_scores.csv", index=False)
+    train_scores_df.to_csv(RESULTS / "train_scores.csv", index=False)
 
     thr = find_thresholds(train_scores_df)
 
@@ -145,7 +144,7 @@ if __name__ == "__main__":
     train_results_df.to_csv(RESULTS / "train_results.csv", index=False)
 
     val_scores_df = extract_scores(val_df, desc="Extraindo Scores [VALIDAÇÃO]")
-    val_scores_df.to_csv(SCORES / "val_scores.csv", index=False)
+    val_scores_df.to_csv(RESULTS / "val_scores.csv", index=False)
 
     val_results_df = evaluate(val_scores_df, thr)
     val_results_df.to_csv(RESULTS / "val_results.csv", index=False)
