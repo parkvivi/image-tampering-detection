@@ -1,15 +1,3 @@
-"""ELA + Random Forest / SVM.
-
-Fluxo:
-  1. Lê dataset_splits.csv e extrai um vetor de atributos de cada mapa ELA (cache em CSV).
-  2. Ajusta hiperparâmetros SÓ no treino (StratifiedGroupKFold por host_id).
-  3. Avalia na validação. O teste só é tocado com a flag --final.
-
-Uso:
-    python ela_ml.py              # treino + validação
-    python ela_ml.py --final      # ... e, uma única vez, o teste
-    python ela_ml.py --recompute  # refaz a extração de atributos
-"""
 import argparse
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -23,8 +11,13 @@ import pandas as pd
 from PIL import Image
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
-    accuracy_score, confusion_matrix, f1_score, precision_score,
-    recall_score, roc_auc_score, roc_curve,
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+    roc_curve
 )
 from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold
 from sklearn.pipeline import make_pipeline
@@ -38,8 +31,12 @@ SPLITS_CSV = Path("../../data/casia/dataset_splits.csv")
 RESULTS = Path("../../results/ml")
 FEATURES = Path("../../results/ml/features")
 BASELINE_SCORES = {
-    "val": Path("../../results/original_ela/val_scores.csv"),
-    "test": Path("../../results/original_ela/test_scores.csv"),
+    "val": Path("../../results/original_ela/val/val_scores.csv"),
+    "test": Path("../../results/original_ela/test/test_scores.csv"),
+}
+BASELINE_DIRS = {
+    "val": Path("../../results/ml/val"),
+    "test": Path("../../results/ml/teste"),
 }
 BASELINE_COLS = ("s_mean", "s_med", "s_std")
 
@@ -66,16 +63,27 @@ def extract_features(path: Path) -> dict:
     g = arr.mean(axis=2)
     f = {}
 
+    # feature 1: média global
     f["mean"] = g.mean()
+
+    # feature 2: mediana global
     f["median"] = np.median(g)
+
+    # feature 3: desvio padrão global
     f["std"] = g.std()
+
+    # features 4-6: percentis 90, 95 e 99
     for p in (90, 95, 99):
         f[f"p{p}"] = np.percentile(g, p)
+
+    # feature 7: máximo global
     f["max"] = g.max()
 
+    #features 8-11: fração de píxeis com erro acima de um limiar (em FRAC_THRESHOLDS)
     for t in FRAC_THRESHOLDS:
         f[f"frac_gt{t}"] = (g > t).mean()
 
+    # features 12-17: média e desvio padrão de cada canal de cor
     for i, c in enumerate("rgb"):
         f[f"{c}_mean"] = arr[:, :, i].mean()
         f[f"{c}_std"] = arr[:, :, i].std()
@@ -83,10 +91,18 @@ def extract_features(path: Path) -> dict:
     h, w = (g.shape[0] // BLOCK) * BLOCK, (g.shape[1] // BLOCK) * BLOCK
     blocks = g[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).mean(axis=(1, 3))
     bmed = np.median(blocks)
+
+    # feature 18: desvio padrão de blocos
     f["blk_std"] = blocks.std()
+
+    # feature 19: diferença entre o percentil 95 dos blocos e o valor central
     f["blk_p95_minus_med"] = np.percentile(blocks, 95) - bmed
+
+    # feature 20: diferença entre o máximo dos blocos e o valor central
     f["blk_max_minus_med"] = blocks.max() - bmed
 
+    # features 21-32: fração de píxeis cujo erro cai dentro de uma faixa definida (em BIN_EDGES)
+    # como se fosse um histograma de 12 faixas em que cada uma é uma feature 
     hist, _ = np.histogram(g, bins=BIN_EDGES)
     for i, v in enumerate(hist / g.size):
         f[f"hist_{i}"] = v
@@ -101,12 +117,12 @@ def _worker(path):
 def load_features(split_df: pd.DataFrame, split_name: str, recompute: bool) -> pd.DataFrame:
     cache = FEATURES / f"{split_name}_features.csv"
     if cache.exists() and not recompute:
-        print(f"[{split_name}] atributos carregados de {cache}")
+        print(f"{split_name} features loaded from {cache}")
         return pd.read_csv(cache)
 
     paths = [ELA_DIR / p for p in split_df["ela_path"]]
     with ProcessPoolExecutor() as ex:
-        rows = list(tqdm(ex.map(_worker, paths, chunksize=32), total=len(paths), desc=f"Extraindo atributos [{split_name}]"))
+        rows = list(tqdm(ex.map(_worker, paths, chunksize=32), total=len(paths), desc=f"extracting features [{split_name}]"))
 
     out = pd.concat([split_df[META_COLS].reset_index(drop=True), pd.DataFrame(rows)], axis=1)
     FEATURES.mkdir(parents=True, exist_ok=True)
@@ -209,23 +225,22 @@ def plot_roc(scores: dict, y_true, out_path, title, baseline_csv=None):
 
 
 def report(split, df, fitted, feature_cols):
+    DIR = BASELINE_DIRS.get(split)
+    DIR.mkdir(parents=True, exist_ok=True)
+
     rows, preds, scores = [], {}, {}
     for name, info in fitted.items():
         row, y_pred, y_score = evaluate_split(name, info, df, feature_cols)
         rows.append(row)
         preds[name], scores[name] = y_pred, y_score
-        auc_by_type(df, y_score).assign(model=name).to_csv(RESULTS / f"{name.lower()}_{split}_auc_by_type.csv", index=False)
+        auc_by_type(df, y_score).assign(model=name).to_csv(DIR / f"{name.lower()}_{split}_auc_by_type.csv", index=False)
 
     results = pd.DataFrame(rows)
-    results.to_csv(RESULTS / f"{split}_results.csv", index=False)
-    show = ["model", "auc", "accuracy", "precision", "recall", "f1", "tp", "fp", "tn", "fn"]
-    print(f"\n===== {split.upper()} =====")
-    print(results[show].round(3).to_string(index=False))
+    results.to_csv(DIR / f"{split}_results.csv", index=False)
 
     y = df["label"].values
-    plot_confusion_matrices(preds, y, RESULTS / f"{split}_confusion_matrices.png", f"Matrizes de Confusão - ELA + ML - {split}")
-    plot_roc(scores, y, RESULTS / f"{split}_roc.png", f"Curvas ROC - {split}",
-             baseline_csv=BASELINE_SCORES.get(split))
+    plot_confusion_matrices(preds, y, DIR / f"{split}_confusion_matrices.png", f"Matrizes de Confusão - ELA + RF/SVM")
+    plot_roc(scores, y, DIR / f"{split}_roc.png", f"Curvas ROC", baseline_csv=BASELINE_SCORES.get(split))
 
 
 def run(final: bool = False, recompute: bool = False):
@@ -235,7 +250,6 @@ def run(final: bool = False, recompute: bool = False):
     train = load_features(splits_df[splits_df["split"] == "train"], "train", recompute)
     val = load_features(splits_df[splits_df["split"] == "val"], "val", recompute)
     feature_cols = [c for c in train.columns if c not in META_COLS]
-    print(f"{len(feature_cols)} atributos | treino: {len(train)} | validação: {len(val)}")
 
     X_tr, y_tr, groups = train[feature_cols].values, train["label"].values, train["host_id"].values
     cv = StratifiedGroupKFold(n_splits=N_SPLITS_CV, shuffle=True, random_state=SEED)
@@ -246,26 +260,22 @@ def run(final: bool = False, recompute: bool = False):
         t0 = time.time()
         gs.fit(X_tr, y_tr, groups=groups)
         fitted[name] = {"model": gs.best_estimator_, "params": gs.best_params_, "cv_auc": gs.best_score_, "tune_s": time.time() - t0, "fit_s": gs.refit_time_}
-        print(f"[{name}] melhor AUC no CV (treino): {gs.best_score_:.3f} | {gs.best_params_}")
 
     if "RF" in fitted:
         imp = pd.Series(fitted["RF"]["model"].feature_importances_, index=feature_cols)
         imp = imp.sort_values(ascending=False)
         imp.to_csv(RESULTS / "rf_feature_importance.csv", header=["importance"])
-        print("\nTop 10 atributos (RF):")
-        print(imp.head(10).round(4).to_string())
 
     report("val", val, fitted, feature_cols)
 
     if final:
-        print("\n>>> AVALIAÇÃO FINAL NO TESTE: use uma única vez, sem reajustar nada depois.")
         test = load_features(splits_df[splits_df["split"] == "test"], "test", recompute)
         report("test", test, fitted, feature_cols)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--final", action="store_true", help="avalia também no teste")
-    ap.add_argument("--recompute", action="store_true", help="refaz a extração de atributos")
+    ap.add_argument("--final", action="store_true", help="runs test dataset")
+    ap.add_argument("--recompute", action="store_true", help="recomputes train features")
     args = ap.parse_args()
     run(final=args.final, recompute=args.recompute)

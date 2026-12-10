@@ -15,11 +15,18 @@ from sklearn.metrics import (
     confusion_matrix,
     precision_recall_curve
 )
+import argparse
 
 ELA_DIR = Path("../../data/casia_ela")
 SPLITS_CSV = Path("../../data/casia/dataset_splits.csv")
 RESULTS = Path("../../results/original_ela")
+TRAIN_SCORES = Path("../../results/original_ela/scores")
 SCORE_COLS = ("s_mean", "s_med", "s_std")
+SCORE_NAMES = {
+    "s_mean": "Média Global",
+    "s_med": "Mediana Global",
+    "s_std": "Desvio Padrão Global"
+}
 
 def ela_score(path: Path, label):
     img = Image.open(path).convert("RGB")
@@ -37,9 +44,9 @@ def ela_score(path: Path, label):
     return { "label": label, "s_mean": mean_global, "s_med": med_global, "s_std": std_global }
 
 
-def extract_scores(df: pd.DataFrame, desc: str = "Extraindo Scores") -> pd.DataFrame:
+def extract_scores(df: pd.DataFrame, desc: str = "[data]") -> pd.DataFrame:
     rows = []
-    for r in tqdm(df.itertuples(index=False), total=len(df), desc=desc):
+    for r in tqdm(df.itertuples(index=False), total=len(df), desc=f"extracting scores {desc}"):
         row = ela_score(ELA_DIR / r.ela_path, r.label)
         row.update({"filename": r.filename, "manip_type": r.manip_type, "host_id": r.host_id})
         rows.append(row)
@@ -111,6 +118,7 @@ def plot_confusion_matrices(df: pd.DataFrame, thresholds: dict, out_path, title:
         f1 = f1_score(y_true, y_pred, zero_division=0)
         auc = roc_auc_score(y_true, df[col].values * info["direction"])
         sinal = "<=" if info["direction"] == -1 else ">="
+        score_name = SCORE_NAMES.get(col)
 
         ax.imshow(cm_row, cmap="Blues", vmin=0, vmax=1)
         for i in range(2):
@@ -120,7 +128,7 @@ def plot_confusion_matrices(df: pd.DataFrame, thresholds: dict, out_path, title:
         ax.set_yticks([0, 1], nomes)
         ax.set_xlabel("Previsto")
         ax.set_ylabel("Real")
-        ax.set_title(f"{col}  ({sinal} {info['threshold']:.3f})\nF1 = {f1:.3f} | AUC = {auc:.3f}", fontsize=10)
+        ax.set_title(f"{score_name}  ({sinal} {info['threshold']:.3f})\nF1 = {f1:.3f} | AUC = {auc:.3f}", fontsize=10)
 
     fig.suptitle(title, fontsize=12)
     fig.tight_layout()
@@ -128,25 +136,51 @@ def plot_confusion_matrices(df: pd.DataFrame, thresholds: dict, out_path, title:
     plt.close(fig)
 
 
-if __name__ == "__main__":
+def run(final: bool = False, recompute: bool = False):
     splits_df = pd.read_csv(SPLITS_CSV)
-
+    
     train_df = splits_df[splits_df["split"] == "train"]
     val_df = splits_df[splits_df["split"] == "val"]
     test_df = splits_df[splits_df["split"] == "test"]
 
-    train_scores_df = extract_scores(train_df, desc="Extraindo Scores [TREINAMENTO]")
-    train_scores_df.to_csv(RESULTS / "train_scores.csv", index=False)
+    TRAIN_SCORES_CSV = TRAIN_SCORES / "train_scores.csv"
+    if TRAIN_SCORES_CSV.exists() and not recompute:
+        print(f"train scores loaded from {TRAIN_SCORES}")
+        train_scores_df = pd.read_csv(TRAIN_SCORES_CSV)
+    else:
+        train_scores_df = extract_scores(train_df, desc="[train]")
+        TRAIN_SCORES.mkdir(parents=True, exist_ok=True)
+        train_scores_df.to_csv(TRAIN_SCORES_CSV, index=False)
 
     thr = find_thresholds(train_scores_df)
 
-    train_results_df = evaluate(train_scores_df, thr)
-    train_results_df.to_csv(RESULTS / "train_results.csv", index=False)
-
-    val_scores_df = extract_scores(val_df, desc="Extraindo Scores [VALIDAÇÃO]")
-    val_scores_df.to_csv(RESULTS / "val_scores.csv", index=False)
+    val_scores_df = extract_scores(val_df, desc="[val]")
+    VAL_DIR = RESULTS / "val"
+    if not VAL_DIR.exists():
+        VAL_DIR.mkdir(parents=True, exist_ok=True)
+    val_scores_df.to_csv(VAL_DIR / "val_scores.csv", index=False)
 
     val_results_df = evaluate(val_scores_df, thr)
-    val_results_df.to_csv(RESULTS / "val_results.csv", index=False)
+    val_results_df.to_csv(VAL_DIR / "val_results.csv", index=False)
 
-    plot_confusion_matrices(val_scores_df, thr, RESULTS / "val_confusion_matrix.png", "Matrizes de Confusão - ELA Original - Validação")
+    plot_confusion_matrices(val_scores_df, thr, VAL_DIR / "val_confusion_matrix.png", "Matrizes de Confusão - ELA Original")
+
+    if final:
+        test_scores_df = extract_scores(test_df, desc="[test]")
+        TEST_DIR = RESULTS / "test"
+        if not TEST_DIR.exists():
+            TEST_DIR.mkdir(parents=True, exist_ok=True)
+        test_scores_df.to_csv(TEST_DIR / "test_scores.csv", index=False)
+
+        test_results_df = evaluate(test_scores_df, thr)
+        test_results_df.to_csv(TEST_DIR / "test_results.csv", index=False)
+
+        plot_confusion_matrices(test_scores_df, thr, TEST_DIR / "test_confusion_matrix.png", "Matrizes de Confusão - ELA Original")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--final", action="store_true", help="runs test dataset")
+    ap.add_argument("--recompute", action="store_true", help="recomputes train scores")
+    args = ap.parse_args()
+    run(final=args.final, recompute=args.recompute)
