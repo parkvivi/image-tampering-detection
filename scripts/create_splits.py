@@ -22,7 +22,7 @@ for img_path in sorted((RAW_DIR / "Au").iterdir()):
         source_id = f"{match.group(1).lower()}{match.group(2)}"
         records.append({
             "filename": img_path.name,
-            "ela_path": str(ELA_DIR / "Au" / f"{img_path.stem}.png"),
+            "ela_path": f"Au/{img_path.stem}.png",
             "label": 0,  # 0 = Authentic
             "manip_type": "Au",
             "host_id": source_id,
@@ -33,7 +33,7 @@ for img_path in sorted((RAW_DIR / "Tp").iterdir()):
     if match:
         records.append({
             "filename": img_path.name,
-            "ela_path": str(ELA_DIR / "Tp" / f"{img_path.stem}.png"),
+            "ela_path": f"Tp/{img_path.stem}.png",
             "label": 1,  # 1 = Tampered
             "manip_type": match.group(1).upper(),  # D = splicing, S = copy-move
             "host_id": match.group(2).lower(),
