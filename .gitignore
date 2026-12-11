@@ -1,4 +1,6 @@
 data/
+**/__pycache__/
+*.exe
 *.bbl
 *.toc
 *.lot
@@ -8,8 +10,11 @@ data/
 *.fls
 *.brf
 *.aux
+*.bib
+*.tex
 *.blg
 *.lof
 *.ilg
 *.synctex.gz
 *.fdb_latexmk
+imagens/
