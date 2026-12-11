@@ -10,13 +10,19 @@
 \usepackage{listings}
 \usepackage{amsmath}
 \usepackage{hyperref}
+\usepackage{float}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{tabularx}
+
 
 \hypersetup{
-		colorlinks=true,
+    colorlinks=true,
     linkcolor=black,
     citecolor=black,
     filecolor=black,
-    urlcolor=black
+    urlcolor=blue
 }
 
 \lstset{
@@ -34,7 +40,7 @@
      
 \sloppy
 
-\title{Detecção de Adulteração em Imagens com Error Level Analysis: Uma Análise Comparativa entre Limiarização Manual, Aprendizado de Máquina Clássico e Redes Neurais Convolucionais}
+\title{Detecção de Adulteração em Imagens com Error Level Analysis (ELA): Uma Análise Comparativa entre Limiarização Manual, Classificadores Clássicos e Redes Neurais Convolucionais (CNNs)}
 
 \author{
 	Vinícius Augusto Landim Andrade\inst{1}, Viviane Flor Park\inst{1}
@@ -42,39 +48,49 @@
 
 
 \address{Instituto de Ciência e Tecnologia -- Universidade Federal de São Paulo (UNIFESP) \\ São José dos Campos -- SP -- Brasil
-\email{\parbox{\textwidth}{\centering\{vinicius.landim, viviane.park\}@unifesp.br}}
+\email{\parbox{\textwidth}{\centering
+    \{vinicius.landim, viviane.park\}@unifesp.br \\[0.3em]
+    \normalfont\small Códigos: \url{https://github.com/parkvivi/image-tampering-detection}
+}}
 }
+
+\pagestyle{plain}
 
 \begin{document} 
 
 \maketitle
 
-\begin{abstract}
-  abstract
-\end{abstract}
-     
-\begin{resumo} 
-  resumo
+\thispagestyle{plain}
+
+ \begin{resumo}
+    A facilidade de manipulação de imagens digitais por \textit{splicing} e \textit{copy-move} compromete a confiabilidade de conteúdos visuais e demanda métodos eficazes de análise forense passiva. Como uma contramedida, a técnica de \textit{Error Level Analysis} surge como um método para destacar regiões potencialmente adulteradas. Nesse contexto, este trabalho compara três abordagens baseadas em ELA: limiarização manual de estatísticas globais, classificadores clássicos (\textit{Random Forest} e SVM) e Redes Neurais Convolucionais (ResNet-50 e VGG16), avaliando também as CNNs com e sem o pré-processamento por ELA. Os experimentos utilizaram as 9.501 imagens JPEG da base CASIA v2.0, divididas com agrupamento pela imagem de origem e estratificação por tipo de manipulação para evitar vazamento de dados. Nos testes, a limiarização manual apresentou baixa capacidade de separação, com AUC de 0,657 a 0,675 e F1 de 0,424 a 0,437, e alta taxa de falsos positivos. Os classificadores clássicos elevaram expressivamente o desempenho, com resultados equivalentes entre \textit{Random Forest}, obtendo uma AUC de 0,946 e F1 de 0,768, e SVM, com AUC de 0,944 e F1 de 0,772. Por fim, as CNNs com ELA alcançaram os melhores resultados, com acurácia balanceada de 93,4\% e F1 de 0,901 na ResNet-50, e 94,3\% e 0,889 na VGG16. Sem o ELA, as redes sofreram de \emph{overfitting} e o F1 caiu para 0,673 e 0,483, respectivamente, sobretudo em manipulações de \textit{copy-move}, confirmando o papel determinante dessa representação.
 \end{resumo}
 
 
 \section{Introdução}
-% introdução à manipulação de imagens, sua detecção e relevância; objetivos
 
-\section{Fundamentação Teórica e Trabalhos Relacionados}
-% descrição do ELA e dos algoritmos/tecnologias utilizadas; trabalhos relacionados
+A popularização de ferramentas de edição digital facilitou a criação de manipulações convincentes em fotografias, comprometendo a confiabilidade de conteúdos visuais no jornalismo, nas redes sociais e em perícias judiciais \cite{nagm2024}. Na ausência de assinaturas criptográficas ou marcas d'água prévias, a análise forense digital passiva verifica a autenticidade apoiando-se exclusivamente em vestígios estatísticos ou de compressão deixados pela edição \cite{farid2016}. Dentre as manipulações mais comuns destacam-se o \textit{splicing}, que consiste na inserção de regiões provenientes de outra imagem, gerando divergências de ruído, iluminação e histórico de compressão, e o \textit{copy-move}, que duplica regiões dentro da própria imagem, preservando cores e texturas da cena, mas introduzindo anomalias sutis de reamostragem e desalinhamento na grade de compressão \cite{farid2016}.
 
-\subsection{\textit{Error Level Analysis} (ELA)}
-\textit{Error Level Analysis} (ELA) é uma técnica de análise forense utilizada para detectar adulterações em imagens digitais, como \textit{splicing} e \textit{copy-move}. Ela funciona por meio da análise de discrepâncias nos níveis de compressão da imagem, que podem destacar áreas manipuladas. 
+Para expor esses vestígios, a técnica de \textit{Error Level Analysis} (ELA) consolidou-se como uma alternativa clássica e de baixo custo ao evidenciar discrepâncias nos níveis de erro da compressão JPEG. Como o ELA produz apenas um mapa visual, sua interpretação manual depende da subjetividade do analista e apresenta limitações em cenários de \textit{copy-move} e redimensionamento \cite{warif2015}, o que motivou desde regras baseadas em limiares e análises complementares \cite{rakovic2023} até a classificação automática por aprendizado de máquina. Mais recentemente, a literatura passou a concentrar-se na combinação de mapas ELA com Redes Neurais Convolucionais (CNNs) \cite{nagm2024,geethanjali2024,gorle2025}. Contudo, esses estudos costumam avaliar uma única família de modelos isoladamente, raramente confrontam abordagens manuais, clássicas e profundas sob um mesmo protocolo experimental e pouco exploram o ganho isolado do ELA frente às imagens originais sob controles estritos contra viés de formato e vazamento de dados.
 
-O método consiste em submeter a imagem investigada a uma nova compressão com perdas, frequentemente utilizando a técnica JPEG, e calcular a diferença absoluta, pixel a pixel, em relação à imagem original \cite{ahmad2024}. O mapa residual resultante é então reescalonado para realçar regiões com maior divergência de erro, evidenciando potenciais áreas manipuladas. O \autoref{lst:ela} mostra sua implementação em pseudocódigo.
+Sendo assim, este trabalho realiza uma análise comparativa entre três tendências representativas da detecção de adulterações baseada em ELA: limiarização manual de estatísticas globais, classificadores clássicos (\textit{Random Forest} e SVM) e redes neurais convolucionais (ResNet-50 e VGG16). Adicionalmente, avalia-se o comportamento das arquiteturas CNN sobre a mesma base de dados com e sem o pré-processamento por ELA, contrastando os mapas de erro com as imagens originais em RGB. Todos os experimentos seguem um protocolo unificado na base CASIA v2.0, restrito a imagens JPEG e dividido com agrupamento pela imagem de origem e estratificação entre \textit{splicing} e \textit{copy-move}.
 
+O restante do artigo está organizado da seguinte forma: a Seção 2 apresenta a fundamentação teórica; a Seção 3 detalha a metodologia e a implementação; a Seção 4 discute os resultados; e a Seção 5 traz as conclusões.
+
+\section{Fundamentação Teórica}
+Esta seção apresenta os conceitos fundamentais para o desenvolvimento do trabalho.
+
+\subsection{\textit{Error Level Analysis} (ELA)} \label{}
+\textit{Error Level Analysis} (ELA) é uma técnica de análise forense utilizada para detectar adulterações em imagens digitais, como \textit{splicing} e \textit{copy-move}. Ela funciona por meio da análise de discrepâncias nos níveis de compressão da imagem, que tendem a destacar áreas manipuladas \cite{rakovic2023}. 
+
+O método consiste em submeter a imagem investigada a uma nova compressão com perdas, frequentemente utilizando a técnica JPEG, e calcular a diferença absoluta, pixel a pixel, em relação à imagem original \cite{nagm2024}. O mapa residual resultante é então reescalonado para realçar regiões com maior divergência de erro, evidenciando potenciais áreas manipuladas. O \autoref{lst:ela} mostra sua implementação em pseudocódigo.
+\newpage
 \begin{lstlisting}[
     caption={Geração do Mapa de \textit{Error Level Analysis} (ELA)},
-    label={lst:ela}
+    label={lst:ela},
 ]
 E: imagem $I$ (RGB), qualidade $Q \in [1, 100]$, indicador normalizar
-S: mapa de erro normalizado $M$
+S: mapa de erro $M$
 
 $I_{comp} \gets \text{comprimir}(I, Q)$ // comprime I com qualidade $Q$
 $D \gets |I - I_{comp}|$  // diferenca absoluta pixel a pixel
@@ -82,57 +98,299 @@ $D \gets |I - I_{comp}|$  // diferenca absoluta pixel a pixel
 se normalizar entao
     $d_{\max} \gets \max(D)$  // maior valor de diferenca na imagem
     $\gamma \gets 255 / d_{\max}$
-    $E \gets \text{reescalar}(D \times \gamma, 0, 255)$ // reescala para o intervalo $[0, 255]$
+    $M \gets \text{reescalar}(D \times \gamma, 0, 255)$ // reescala para o intervalo $[0, 255]$
 senao
-    $E \gets D$
+    $M \gets D$
 fim se
 
-retornar $E$
+retornar $M$
 \end{lstlisting}
 
+\subsection{Classificadores Clássicos}
 
-% parágrafo sobre o porquê do ELA realçar áreas maniupladas
+No aprendizado de máquina clássico aplicado a imagens, a classificação depende da extração prévia de atributos numéricos, que alimentam algoritmos supervisionados como o \textit{Random Forest} (RF) e o \textit{Support Vector Machine} (SVM) \cite{hastie2009}.
 
-\section{Metodologia e Implementação}
-% descrever o dataset e particularidades relacionadas
+O RF combina múltiplas árvores de decisão treinadas sobre amostras \textit{bootstrap}, selecionando subconjuntos aleatórios de atributos a cada divisão de nó para reduzir a variância \cite{hastie2009}. Por operar por partições do espaço de atributos, captura relações não lineares sem exigir padronização de escala, sendo regulado pelo número de árvores, pela profundidade máxima e pelo número mínimo de amostras por folha.
 
-\subsection{ELA Original}
+Já o SVM busca o hiperplano que maximiza a margem de separação entre as classes \cite{bishop2006}. Para fronteiras não lineares, o \textit{kernel} RBF projeta os dados em um espaço de maior dimensão, controlado pelo parâmetro de penalização $C$ e pelo coeficiente $\gamma$; por depender de distâncias entre amostras, requer padronização prévia das variáveis \cite{bishop2006,hastie2009}.
 
-\subsection{ELA com Algoritmos de Machine Learning}
+\subsection{Redes Neurais Convolucionais}
+
+Diferentemente dos classificadores clássicos, que dependem da extração manual de atributos, as Redes Neurais Convolucionais (CNNs) aprendem representações espaciais diretamente a partir dos pixels da imagem \cite{goodfellow2016}. Por meio de filtros convolucionais aprendíveis com compartilhamento de pesos, a rede explora a estrutura bidimensional da entrada para identificar padrões locais independentemente de sua posição na cena. O empilhamento dessas camadas constrói uma representação hierárquica, evoluindo de bordas e texturas simples nas camadas iniciais para padrões mais abstratos nas camadas profundas, que servem de base para a classificação final \cite{goodfellow2016}.
+
+\newpage
+\section{Metodologia e Implementação} \label{sec:metodologia}
+Este trabalho avalia 3 técnicas de detecção de adulteração de imagens, todas construídas em cima de mapas ELA. Estas técnicas são a limiarização manual, descrita na \autoref{subsec:metod-limiar-manual}; a implementação de algoritmos clássicos de aprendizado de máquina, descrita na \autoref{subsec:metod-ela-ml}; e a implementação de redes neurais convolucionais, descrita na \autoref{subsec:metod-ela-cnn}.
+
+A base de dados CASIAv2.0 com \textit{ground truth} corrigido, disponível em \url{https://github.com/SunnyHaze/CASIA2.0-Corrected-Groundtruth}, foi utilizada para a condução da avaliação. A base possui um total de 12614 imagens, em que 7491 são autênticas e 5123 são adulteradas, na forma de \textit{splicing} ou \textit{copy-move}. Cada imagem que compõe a base vem acompanhada de um \textit{ground truth} associado. Uma demonstração da base de dados pode ser vista na \autoref{fig:copymove-exemplo}
+
+\begin{figure}[H]
+    \centering
+
+    \begin{minipage}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{imagens/dataset/copymove_orig.jpg}
+
+        \small (a) Imagem original.
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{imagens/dataset/copymove_tp.jpg}
+
+        \small (b) Imagem adulterada.
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{imagens/dataset/Tp_S_CNN_M_N_ani00019_ani00019_11855_gt.png}
+
+        \small (c) Máscara de referência.
+    \end{minipage}
+
+    \caption{Exemplo de adulteração por \textit{copy-move} e sua respectiva máscara de referência na base de dados CASIAv2.0.}
+    \label{fig:copymove-exemplo}
+\end{figure}
+
+A respeito da preparação dos dados, foram consideradas apenas as imagens no formato JPEG, com o intuito de remover qualquer viés de classificação associado ao formato do arquivo, fazendo com que o total de imagens seja de 9501, com 7437 autênticas e 2064 adulteradas. A partir desse conjunto, foram definidas 3 categorias, treino, validação e teste, para a avaliação dos modelos. A categoria de treino, que compõe 70\% da base de dados, tem a finalidade de treinar os modelos, de forma que limiares e outros parâmetros de comparação utilizados na classificação de imagens possam ser extraídos. A categoria de validação, que compõe 15\% da base, serve como base para a identificação de possíveis problemas ou inconsistências, e o respectivo ajuste do modelo. Por fim, a categoria de teste, que também compõe 15\% das imagens da base de dados, é utilizada para extrair os resultados finais para a análise e discussão de cada modelo. 
+
+Na divisão dos subconjuntos, as imagens foram organizadas para evitar o vazamento de informações. Como uma mesma imagem autêntica pode originar várias adulteradas, as imagens foram agrupadas pela imagem de origem, e cada grupo foi mantido em um único subconjunto. Além disso, a divisão foi estratificada pelo tipo de imagem, de modo a considerar também o balanceamento entre as subclasses de adulteração, \textit{splicing} e \textit{copy-move}, presentes na base dados. Todo o resumo da preparação dos dados é apresentada na \autoref{tab:split-dados}.
+
+\begin{table}[H]
+    \centering
+    \caption{Distribuição das imagens nos subconjuntos.}
+    \label{tab:split-dados}
+    \begin{tabular}{lrrrrr}
+        \hline
+        \multirow{2}{*}{\textbf{Subconjunto}} & \multirow{2}{*}{\textbf{Autênticas}} & \multicolumn{3}{c}{\textbf{Adulteradas}} & \multirow{2}{*}{\textbf{Total}} \\
+        \cline{3-5}
+         & & \textbf{\textit{Splicing}} & \textbf{\textit{Copy-move}} & \textbf{Total} & \\
+        \hline
+        Treino    & 5.199 & 812   & 671 & 1.483 & 6.682 \\
+        Validação & 1.117 & 148   & 141 &   289 & 1.406 \\
+        Teste     & 1.121 & 137   & 155 &   292 & 1.413 \\
+        \hline
+        Total     & 7.437 & 1.097 & 967 & 2.064 & 9.501 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Conforme mostra o \autoref{lst:ela}, o mapa ELA gerado pode ser normalizado ou não. Para os métodos de limiarização manual e implementação com algoritmos de aprendizado de máquina, descritos nas Subseções \ref{subsec:metod-limiar-manual} e \ref{subsec:metod-ela-ml}, respectivamente, os mapas ELA gerados não foram normalizados, de modo a preservar a magnitude absoluta do erro residual entre as imagens. Para o método implementado com redes neurais convolucionais, descrito na \autoref{subsec:metod-ela-cnn}, por outro lado, os mapas ELA foram normalizados com o objetivo de intensificar os níveis de erro e realçar discrepâncias sutis na entrada da rede \cite{nagm2024}. Para isso, a geração dos mapas foi necessária duas vezes.
+
+\subsection{ELA com Limiarização Manual} \label{subsec:metod-limiar-manual}
+O algoritmo ELA gera um mapa de auxílio à análise da imagem, e não uma classificação direta de adulteração ou não. Assim, a ideia deste método é, com base no mapa ELA gerado, extrair uma determinada característica e definir, de forma manual, um limiar para a sua classificação.
+
+Antes da extração de características do mapa ELA, ele foi primeiramente transformado em uma matriz 2D em que cada campo guarda a média aritmética entre os canais R, G e B de cada pixel da imagem original. Em cima disso, foram investigadas 3 características: os valores globais correspondentes à média, à mediana e ao desvio padrão dos elementos dessa matriz.
+
+Para cada característica investigada foi definido um limiar, cada qual foi posteriormente utilizado para uma classificação diferente. O limiar foi definido de forma automática a partir do conjunto de treino, e depois mantido fixo na aplicação aos conjuntos de validação e teste.
+
+O processo de escolha do limiar tem duas etapas. Na primeira, define-se qual intervalo a partir do limiar será considerado adulterado, o que é chamado da escolha da ``direção'' da comparação. Para cada característica investigada, é calculada a sua AUC-ROC (\textit{Area Under the Receiver Operating Characteristic Curve}). Se a AUC é maior ou igual a 0,5, define-se que as imagens adulteradas têm aquela característica maior ou igual ao limiar definido. Caso contrário, define-se que elas têm a característica em questão menor ou igual ao limiar.
+
+A segunda etapa consiste na definição, de fato, do limiar. Cada valor distinto da característica observado no treino é tratado como um limiar candidato. Para cada candidato, aplica-se a regra de classificação ao conjunto de treino e calculam-se a precisão ($P$) e o \textit{recall} ($R$) da classe adulterada, e a partir deles a medida $F1 = \frac{2PR}{P + R}$. O limiar adotado é aquele que maximiza o $F1$ no treino.
+
+\subsection{ELA com Algoritmos de Aprendizado de Máquina} \label{subsec:metod-ela-ml}
+Nesta abordagem, o mapa ELA é a entrada dos algoritmos classificadores \textit{Random Forest} (RF) e \textit{Support Vector Machine} (SVM). Como no método anterior, cada mapa foi reduzido a uma matriz 2D pela média aritmética dos canais R, G e B, e dessa matriz extraiu-se um vetor de 32 características por imagem. Foram utilizadas apenas grandezas independentes das dimensões da imagem para evitar que o tamanho da imagem interferisse na classificação.
+
+As 32 características extraídas dos mapas ELA podem ser divididas em 5 categorias, cada uma com um propósito diferente, conforme mostra a \autoref{tab:features}.
+
+\begin{table}[H]
+\centering
+\caption{Características extraídas do mapa ELA para os classificadores.}
+\label{tab:features}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Grupo} & \textbf{Características} & \textbf{Qtd.} & \textbf{Propósito} \\
+\midrule
+Estatísticas globais & Média, mediana, desvio padrão, percentis 90, 95 e 99 e máximo do erro & 7 & Resumir o nível e a dispersão do erro, descrever a cauda superior da distribuição e reproduzir as características do método com limiar \\
+\addlinespace
+Frações acima de limiar & Proporção de píxeis com erro acima de 1, 3, 6 e 12 & 4 & Indicar qual parcela da imagem ultrapassa níveis absolutos de erro, complementando os percentis \\
+\addlinespace
+Estatísticas por canal & Média e desvio padrão dos canais R, G e B & 6 & Detectar inconsistências presentes em apenas um canal, ocultas pela média entre canais \\
+\addlinespace
+Contraste local (blocos de $16\times16$) & Desvio padrão das médias dos blocos; diferença entre o percentil 95 e a mediana dos blocos; diferença entre o máximo e a mediana dos blocos & 3 & Medir o quanto certos blocos se destacam do nível típico de erro, capturando regiões de comportamento distinto que as estatísticas globais diluem \\
+\addlinespace
+Histograma do erro & Fração de píxeis em cada uma de 12 faixas de erro, com limites fixos entre 0 e 256 & 12 & Descrever a forma da distribuição de erro, e não apenas seus resumos \\
+\midrule
+Total & & 32 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Os hiperparâmetros de cada algoritmo foram selecionados por busca em grade com validação cruzada de 5 partições, estratificada pelo rótulo e agrupada pelo identificador da imagem de origem, tendo como critério a área sob a AUC-ROC. Na implementação do RF, variaram-se o número de árvores de decisão (200 e 500), a profundidade máxima (sem limite, 10 e 20) e o número mínimo de amostras por folha (1 e 3). Já na implementação do SVM, feita com \textit{kernel} RBF, variaram-se o parâmetro de penalização C (0,1; 1; 10 e 100) e o coeficiente gamma (0,003; 0,01; 0,03 e 0,1). No SVM, as características foram padronizadas com média e desvio padrão calculados apenas nas partições de treino de cada rodada, evitando vazamento de informação.
+
+Conforme visto na \autoref{tab:split-dados}, há um desbalanceamento entre a quantidade de imagens autênticas e adulteradas. Para lidar com isso, ambos os classificadores utilizaram ponderação de classes inversamente proporcional à frequência de cada uma, de modo que erros na classe minoritária tenham maior peso no treinamento, sem reamostragem dos dados.
+
+Selecionada a combinação de hiperparâmetros com o maior AUC médio na validação cruzada, cada algoritmo (RF e SVM) foi retreinado com essa combinação sobre todo o conjunto de treino. Esses modelos finais foram então avaliados nos conjuntos de validação e de teste. A semente aleatória foi fixada em 42, e o limiar de decisão dos classificadores não foi ajustado, mantendo-se o critério padrão de cada algoritmo.
+
+\subsection{ELA com Redes Neurais Convolucionais}
+\label{subsec:metod-ela-cnn}
+O método adotado para a classificação usando CNNs partiu do uso de arquiteturas pré-treinadas no ImageNet, de modo a reaproveitar os pesos desses modelos. Em particular, optou-se pelo uso das redes VGG16 \cite{vgg} e ResNet-50 \cite{resnet} para comparação. Em ambas, a última camada totalmente conectada foi substituída por uma camada com duas saídas, correspondentes às classes autêntica e adulterada.
+
+Para fins de comparação, os modelos foram treinados utilizando tanto os mapas ELA gerados a partir de cada imagem quanto as imagens originais da base de dados. A metodologia adotada foi a mesma para ambos os cenários. As imagens de entrada foram redimensionadas para $224 \times 224$ pixels e normalizadas com a média e o desvio padrão da ImageNet, alinhando-as ao formato dos entrada esperado por ambas as arquiteturas. Durante o treinamento, também foi aplicado \textit{data augmentation}, por meio de espelhamentos horizontais e verticais e rotações em múltiplos de $90^\circ$.
+
+O treino consistiu no \textit{fine-tuning} das redes pré-treinadas, congelando as camadas iniciais de cada rede. Na ResNet-50 congelaram-se a convolução inicial e os dois primeiros estágios residuais, enquanto que para a VGG16 foram os três primeiros blocos convolucionais. As demais camadas foram treinadas conforme \autoref{tab:hiperparametros}. Para compensar o desbalanceamento entre as classes, a função de perda foi ponderada, atribuindo à classe adulterada um peso igual a razão entre o número de imagens autênticas e adulteradas no treino. Ao final de cada época, o modelo foi avaliado no conjunto de validação, e foram mantidos os pesos da época com menor perda nesse conjunto.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Hiperparâmetros de treinamento.}
+    \label{tab:hiperparametros}
+    \begin{tabular}{ll}
+        \hline
+        \textbf{Parâmetro} & \textbf{Valor} \\
+        \hline
+        Otimizador         & AdamW \\
+        Taxa de aprendizado & $10^{-4}$ \\
+        Decaimento de pesos & $10^{-4}$ \\
+        Tamanho do lote    & 32 \\
+        Épocas             & 25 \\
+        Função de perda    & Entropia cruzada ponderada \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Por fim, os modelos selecionados foram avaliados no conjunto de teste. Nessa etapa considerou-se que a classe adulterada correponde à classe positiva. Foram calculadas a acurácia, a precisão, o \textit{recall} e o \textit{F1-Score}, além da acurácia balanceada. Também, os resultados serão apresentados por meio de matrizes de confusão.
+
+\section{Resultados e Discussão}
+Esta seção apresenta os resultados de cada método descrito na \autoref{sec:metodologia}, assim como sua análise e discussão.
+
+\subsection{ELA com Limiarização Manual}
+A \autoref{fig:orig-ela-conf-matrix} mostra os resultados obtidos pelo método de limiarização manual. Conforme visto na \autoref{subsec:metod-limiar-manual}, foi definido um limiar para cada uma das três características investigadas do mapa ELA, a média global, a mediana global e o desvio padrão global. De maneira geral, observa-se que as três características apresentaram desempenho semelhante, com AUC entre 0,657 e 0,675 e $F1$ entre 0,424 e 0,437. A semelhança entre as três é, de certa forma, esperada, já que são estatísticas globais do mesmo mapa, e portanto tendem a ser fortemente relacionadas.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{imagens/original_ela_confusion_matrix.png}
+\caption{Matrizes de confusão do método de limiares manuais para média, mediana e desvio padrão globais.}
+\label{fig:orig-ela-conf-matrix}
+\end{figure}
+
+Em todos os casos, o limiar escolhido leva o classificador manual a rotular a maioria das imagens como adulteradas. Cerca de 92\% a 94\% das imagens adulteradas foram corretamente detectadas, mas 64\% a 68\% das imagens autênticas foram classificadas de maneira errada.
+
+Os resultados também indicam que resumir a imagem inteira a único valor global é pouco adequado para detectar adulterações que, em geral, afetam apenas uma região pequena. Nesse caso, os píxeis manipulados representam uma fração reduzida do total e seu efeito é diluído pelo restante da imagem. Além disso, o nível global de erro do ELA depende também da textura e do histórico de compressão de cada imagem, fatores que variam entre as imagens independentemente de haver adulteração. Uma análise por regiões, que comparasse o nível de erro de diferentes áreas da mesma imagem, poderia ser mais coerente com o fenômeno e é uma
+hipótese plausível para melhorar o desempenho deste método, embora não tenha sido testada nesta
+abordagem.
+
+\subsection{ELA com Algoritmos de Aprendizado de Máquina}
+A implementação dos algoritmos classificadores \textit{Random Forest} e SVM junto aos mapas ELA se mostra um método muito mais preciso em comparação ao método da limiarização manual, conforme mostra a \autoref{fig:ml-conf-matrix}. Obersva-se que as imagens adulteradas são classificadas corretamente entre aproximadamente 80\% e 87\% dos casos, e as imagens autênticas entre 89\% e 92\% dos casos, considerando-se ambos os algoritmos. Neste método, já não se observa mais a tendência à classificação como imagem adulterada, observada no método anterior. 
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{imagens/ml_confusion_matrices.png}
+\caption{Matrizes de confusão dos método de aprendizado de máquina: \textit{Random Forest} (RF) e SVM.}
+\label{fig:ml-conf-matrix}
+\end{figure}
+
+No que diz respeito aos algoritmos classificadores, percebe-se que desempenham de maneira semelhante. Conforme observado na \autoref{fig:ml-conf-matrix}, o RF possui $F1$ de 0,768, enquanto o SVM possui $F1$ de 0,772, uma diferença de aproximadamente 0,5\%. Na \autoref{fig:roc}, também é possível observar a similaridade entre os classificadores. As curvas do RF e do SVM são praticamente sobrepostas e ficam próximas ao canto superior esquerdo, com AUC de 0,946 e 0,944, respectivamente. A diferença de 0,002 é pequena demais para indicar superioridade de um algoritmo sobre o outro, e, portanto, os dois podem ser considerados equivalentes nesta avaliação.
+
+A \autoref{fig:roc} também traz as curvas ROC do método da limiarização manual com as três características globais investigadas. Como a curva ROC percorre todos os possíveis limiares de decisão, ela permite comparar a capacidade de separação dos métodos sem depender do ponto de corte adotado em cada um. As curvas das características globais ficam bem mais próximas da diagonal, que representa o desempenho de um classificador aleatório, com AUC entre 0,657 e 0,675. Com 10\% de falsos positivos, elas detectam em torno de 15\% a 20\% das imagens adulteradas, contra cerca de 87\% nos classificadores. Isso indica que a limitação do método com limiar está na própria capacidade de separação das características, e não apenas na escolha do limiar. Nenhum ponto dessas curvas combina alta sensibilidade com baixa taxa de falsos positivos, o que explica o alto número de imagens autênticas classificadas como adulteradas observado nas matrizes de confusão. O ganho do RF e do SVM decorre da combinação de um conjunto maior de características, entre elas as de contraste local por blocos, com fronteiras de decisão aprendidas a partir dos dados. Ressalta-se, porém, que parte desse desempenho pode refletir diferenças de histórico de compressão entre imagens autênticas e adulteradas do conjunto de dados, e não apenas a presença de adulteração, hipótese que não foi isolada neste trabalho.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{imagens/test_roc.png}
+\caption{Curva \textit{Receiver Operating Characteristic} (ROC) dos métodos de limiarização manual (média, mediana e desvio padrão globais) e de aprendizado de máquina (RF e SVM).}
+\label{fig:roc}
+\end{figure}
 
 \subsection{ELA com Redes Neurais Convolucionais}
 
-\section{Resultados e Discussão}
-% comparação entre os métodos
+A análise das redes neurais convolucionais inicia-se pelo comportamento de convergência durante o treinamento. A \autoref{fig:curvas-treino} mostra a evolução da perda de treino e de validação ao longo das épocas. Com o mapa ELA, as duas redes convergem rapidamente e as perdas de treino e de validação permanecem próximas ao longo de todo o treinamento. Com a entrada original da base de dados, observou-se o comportamento de \textit{overfitting} nas duas arquiteturas. Isso indica que os padrões aprendidos a partir da imagem original generalizam pouco para imagens não vistas, o que não ocorre com o ELA. Como o modelo selecionado é o de menor perda de validação, os resultados de teste correspondem às épocas anteriores ao sobreajuste. Na validação, o melhor resultado foi obtido pela ResNet-50 com ELA, com perda de 0,072, contra 0,097 da VGG16.
+
+\begin{figure}[H]
+    \centering
+
+    \begin{minipage}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/training_curve_resnet50_ela.png}
+        \small (a) ResNet-50 (ELA).
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/training_curve_resnet50_rgb.png}
+        \small (b) ResNet-50 (RGB).
+    \end{minipage}
+
+    \vspace{0.5em}
+
+    \begin{minipage}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/training_curve_vgg16_ela.png}
+        \small (c) VGG16 (ELA).
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/training_curve_vgg16_rgb.png}
+        \small (d) VGG16 (RGB).
+    \end{minipage}
+
+    \caption{Perda de treino e de validação por época para cada combinação de arquitetura e entrada. O ponto indica o modelo selecionado, de menor perda de validação.}
+    \label{fig:curvas-treino}
+\end{figure}
+
+
+A \autoref{tab:resultados-cnn} apresenta o desempenho no conjunto de teste, que confirma o comportamento observado no treinamento. Com o ELA, as duas arquiteturas superam $93\%$ de acurácia balanceada e $88\%$ de F1-\textit{score}, com diferenças pequenas entre si. Com as imagens originais, o desempenho cai de forma acentuada, para $79\%$ e $67,6\%$ de acurácia balanceada na ResNet-50 e na VGG16, respectivamente.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Desempenho das CNNs no conjunto de teste.}
+    \label{tab:resultados-cnn}
+    \begin{tabular}{llccc}
+        \hline
+        \textbf{Entrada} & \textbf{Modelo} & \textbf{Acurácia} & \textbf{Acur. bal.} & \textbf{F1} \\
+        \hline
+        \multirow{2}{*}{ELA} & ResNet-50 & 0,960 & 0,934 & 0,901 \\
+                             & VGG16     & 0,952 & 0,943 & 0,889 \\
+        \hline
+        \multirow{2}{*}{RGB} & ResNet-50 & 0,868 & 0,790 & 0,673 \\
+                             & VGG16     & 0,778 & 0,676 & 0,483 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+As matrizes de confusão da \autoref{fig:matrizes-confusao} mostram como os erros se distribuem entre as classes. Com o ELA, as duas arquiteturas classificam corretamente mais de 95\% das imagens autênticas e mais de 89\% das adulteradas. Com a entrada RGB, a perda de desempenho se concentra na classe adulterada. A ResNet-50 deixa de detectar 34,2\% das adulterações, e a VGG16 acerta apenas metade delas, desempenho equivalente ao acaso nessa classe. A queda é mais intensa nas imagens de \textit{copy-move}, cuja taxa de acerto passa de 0,877 para 0,568 na ResNet-50 e de 0,923 para 0,381 na VGG16. Uma possível explicação, seria o fato da região copiada pertencer à própria imagem, de modo a preservar as cores e texturas da cena, oferecendo poucas pistas na imagem original.
+
+\begin{figure}[H]
+    \centering
+
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/confusion_resnet50_ela.png}
+        \small (a) ResNet-50 (ELA).
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/confusion_resnet50_rgb.png}
+        \small (b) ResNet-50 (RGB).
+    \end{minipage}
+
+    \vspace{0.5em}
+
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/confusion_vgg16_ela.png}
+        \small (c) VGG16 (ELA).
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{imagens/results-cnn/confusion_vgg16_rgb.png}
+        \small (d) VGG16 (RGB).
+    \end{minipage}
+
+    \caption{Matrizes de confusão no conjunto de teste. Os percentuais são normalizados pela classe real.}
+    \label{fig:matrizes-confusao}
+\end{figure}
+
+De modo geral, os resultados indicam que a representação ELA é o fator determinante para o desempenho das CNNs nessa tarefa, ao mitigar o sobreajuste observado com a imagem original e elevar o desempenho de forma consistente nas duas arquiteturas. Entre as redes treinadas com ELA, as diferenças refletem apenas perfis de erro distintos, com a ResNet-50 gerando menos falsos positivos e a VGG16 deixando de detectar menos adulterações.
 
 \section{Conclusão}
-% bom kkkk, conclusão né
+Este trabalho comparou três abordagens baseadas em ELA para a detecção de adulterações em imagens do CASIA. Com o método de limiar manual, as características globais do mapa de erro (média, mediana e desvio padrão) mostraram-se pouco efetivas, em que o limiar escolhido levou à classificação da maioria das imagens como adulteradas. Como adulterações costumam ser localizadas, resumir a imagem inteira em um único valor global dilui o sinal e o mistura a efeitos de textura e de histórico de compressão. Esses resultados indicam que características mais relativizadas, que comparem o nível de erro de diferentes regiões da mesma imagem, são um caminho mais adequado a ser investigado.
 
-\section{Figures and Captions}
-% vou deixar isso aqui para referência futura
+Os classificadores RF e SVM apresentaram desempenho muito superior ao método do limiar manual, sem diferenças muito relevantes entre eles. Esse ganho é compatível com o uso de um conjunto maior de características além das globais, entre elas medidas de contraste local por blocos, combinadas por fronteiras de decisão aprendidas a partir dos dados. A contribuição de cada grupo de características, porém, não foi isolada, e parte do desempenho pode refletir diferenças de histórico de compressão entre imagens autênticas e adulteradas do conjunto de dados, e não apenas a presença de adulteração. Controlar esse viés, por exemplo com subconjuntos pareados ou outros conjuntos de dados, é um passo necessário para dimensionar a capacidade real de detecção de adulteração.
 
-\begin{figure}[ht]
-\centering
-\includegraphics[width=.5\textwidth]{imagens/fig1.jpg}
-\caption{A typical figure}
-\label{fig:exampleFig1}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=.3\textwidth]{imagens/fig2.jpg}
-\caption{This figure is an example of a figure caption taking more than one
-  line and justified considering margins mentioned in Section.}
-\label{fig:exampleFig2}
-\end{figure}
-
-\begin{table}[ht]
-\centering
-\caption{Variables to be considered on the evaluation of interaction
-  techniques}
-\label{tab:exTable1}
-\includegraphics[width=.7\textwidth]{imagens/table.jpg}
-\end{table}
+Por fim, redes neurais convolucionais podem aprender detalhes finos diretamente dos dados, dispensando a definição manual de características. Ainda assim, a combinação com técnicas clássicas de pré-processamento, como o ELA, que evidencia inconsistências de compressão, pode trazer benefícios a métodos forenses ao fornecer uma representação mais informativa da imagem. Isso foi comprovado pela comparação entre a utilização do método diretamente sobre as imagens da base de dados com a sua utilização sobre os mapas ELA. Como trabalhos futuros, destacam-se a análise por regiões, a localização das áreas adulteradas em nível de pixel e a avaliação dos métodos em conjuntos de dados com histórico de compressão controlado.
 
 \bibliographystyle{sbc}
 \bibliography{sbc-template}
